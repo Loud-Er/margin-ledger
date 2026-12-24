@@ -1,0 +1,1179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<!-- The browser itself blocks every network request from this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
+<title>Margin Ledger — Offline AI Margin Audit & Break-Even Calculator</title>
+<style>
+  :root {
+    --bg: #f5f0e6;
+    --card: #fffdf8;
+    --ink: #14171a;
+    --muted: #525960;
+    --rule: #dcd4c4;
+    --sage: #1b7a57;
+    --sage-bg: #e8f5ef;
+    --red: #d93829;
+    --red-bg: #fdeae8;
+    --amber: #b86f00;
+    --amber-bg: #fef4df;
+    --mono: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Inter, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    min-height: 100%;
+    color: var(--ink);
+    font-family: var(--sans);
+    background:
+      linear-gradient(to right, transparent 42px, rgba(217,56,41,0.16) 42px, rgba(217,56,41,0.16) 44px, transparent 44px, transparent 49px, rgba(217,56,41,0.10) 49px, rgba(217,56,41,0.10) 50px, transparent 50px),
+      repeating-linear-gradient(to bottom, transparent 0px, transparent 47px, rgba(20,23,26,0.045) 47px, rgba(20,23,26,0.045) 48px),
+      radial-gradient(ellipse 900px 520px at 88% 8%, rgba(232,155,30,0.14), transparent 70%),
+      radial-gradient(ellipse 800px 540px at 10% 85%, rgba(27,122,87,0.10), transparent 70%),
+      var(--bg);
+    line-height: 1.45;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+
+  /* Header */
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 14px; padding-bottom: 18px; border-bottom: 2.5px solid var(--ink); margin-bottom: 22px;
+  }
+  .brand { display: flex; flex-direction: column; gap: 2px; }
+  .brand-k { font-family: var(--mono); font-size: 13px; font-weight: 700; letter-spacing: 0.08em; color: var(--red); }
+  .brand-t { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+  .hdr-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .net-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+    padding: 7px 14px; border-radius: 999px; border: 2px solid var(--ink);
+    background: var(--sage-bg); color: var(--sage);
+  }
+  .net-pill.offline { background: var(--red-bg); color: var(--red); border-color: var(--red); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 10px; margin-bottom: 22px; flex-wrap: wrap; }
+  .tab {
+    font-family: var(--mono); font-size: 14px; font-weight: 700;
+    padding: 11px 20px; border-radius: 12px; border: 2.5px solid var(--ink);
+    background: var(--card); color: var(--ink); cursor: pointer;
+    box-shadow: 3px 3px 0 var(--ink); transition: transform 0.08s ease;
+  }
+  .tab:hover { transform: translate(-1px, -1px); }
+  .tab.active { background: var(--ink); color: var(--bg); box-shadow: 3px 3px 0 var(--red); }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Cards & buttons */
+  .card {
+    background: var(--card); border: 2.5px solid var(--ink); border-radius: 18px;
+    padding: 20px 22px; box-shadow: 6px 6px 0 var(--ink); margin-bottom: 20px;
+  }
+  .card-title {
+    font-family: var(--mono); font-size: 13px; font-weight: 700;
+    letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase;
+    margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .btn {
+    font-family: var(--sans); font-size: 14px; font-weight: 700;
+    padding: 9px 16px; border-radius: 10px; border: 2px solid var(--ink);
+    background: var(--card); color: var(--ink); cursor: pointer;
+    box-shadow: 2px 2px 0 var(--ink); display: inline-flex; align-items: center; gap: 7px;
+  }
+  .btn:hover { background: #efe9dc; }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; box-shadow: none; }
+  .btn:disabled:hover { background: var(--card); }
+  .btn.primary { background: var(--ink); color: var(--bg); }
+  .btn.primary:hover { background: #262b30; }
+  .btn.sage { background: var(--sage); color: #fff; border-color: var(--ink); }
+  .btn.danger { background: var(--red-bg); color: var(--red); border-color: var(--red); box-shadow: 2px 2px 0 var(--red); }
+  .btn.active-blur { background: var(--sage); color: #fff; border-color: var(--ink); }
+
+  /* Upload grid */
+  .drop-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .drop-grid { grid-template-columns: 1fr; } }
+  .drop {
+    border: 2.5px dashed #9d9484; border-radius: 16px; padding: 20px;
+    background: #faf6ed; cursor: pointer; transition: border-color 0.15s, background 0.15s;
+    position: relative;
+  }
+  .drop.drag { border-color: var(--sage); background: var(--sage-bg); }
+  .drop.loaded { border-style: solid; border-color: var(--sage); background: var(--sage-bg); }
+  .drop input[type="file"] { display: none; }
+  .drop-k { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--muted); }
+  .drop-h { font-size: 18px; font-weight: 800; margin: 4px 0; }
+  .drop-p { font-size: 13px; color: var(--muted); }
+  .drop-meta { margin-top: 10px; font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--sage); }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-top: 16px; }
+  .toolbar-group { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+
+  /* Column mapper */
+  .map-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
+  @media (max-width: 720px) { .map-grid { grid-template-columns: 1fr; } }
+  .map-box { background: #f8f4eb; border: 2px solid var(--rule); border-radius: 12px; padding: 14px; }
+  .map-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .map-row label { font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--muted); }
+  select, input[type="number"], input[type="text"] {
+    font-family: var(--mono); font-size: 13px; font-weight: 700;
+    padding: 6px 10px; border: 2px solid var(--ink); border-radius: 8px;
+    background: var(--card); color: var(--ink);
+  }
+  select { max-width: 240px; }
+  .check-line { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-top: 10px; color: var(--ink); cursor: pointer; }
+  .rate-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .rate-inline input { width: 88px; }
+  .preset-btn {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    padding: 4px 9px; border-radius: 6px; border: 1.5px solid var(--ink);
+    background: var(--card); cursor: pointer;
+  }
+  .preset-btn:hover { background: var(--amber-bg); }
+
+  /* KPI Strip */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  @media (max-width: 780px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  .kpi {
+    background: var(--card); border: 2.5px solid var(--ink); border-radius: 16px;
+    padding: 14px 16px; box-shadow: 4px 4px 0 var(--ink);
+  }
+  .kpi.bad { border-color: var(--red); background: #fff8f7; box-shadow: 4px 4px 0 var(--red); }
+  .kpi.good { border-color: var(--sage); box-shadow: 4px 4px 0 var(--sage); }
+  .kpi-l { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted); letter-spacing: 0.05em; }
+  .kpi-v { font-family: var(--mono); font-size: 28px; font-weight: 800; line-height: 1.15; margin-top: 4px; }
+  .kpi-s { font-size: 12px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+  .sage-txt { color: var(--sage); }
+  .red-txt { color: var(--red); }
+  .amber-txt { color: var(--amber); }
+
+  /* Concentration bar */
+  .conc-track {
+    display: flex; height: 28px; border-radius: 9px; overflow: hidden;
+    border: 2px solid var(--ink); background: #e8e1d3; margin-top: 10px;
+  }
+  .conc-whale { background: var(--red); height: 100%; transition: width 0.25s ease; }
+  .conc-rest { background: var(--sage); height: 100%; transition: width 0.25s ease; }
+  .conc-meta {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    font-family: var(--mono); font-size: 13px; font-weight: 700; flex-wrap: wrap;
+  }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th {
+    text-align: left; font-family: var(--mono); font-size: 12px; font-weight: 700;
+    color: var(--muted); border-bottom: 2.5px solid var(--ink); padding: 10px 10px;
+    cursor: pointer; user-select: none; white-space: nowrap;
+  }
+  th:hover { color: var(--ink); }
+  th.num, td.num { text-align: right; font-family: var(--mono); }
+  td { padding: 11px 10px; border-bottom: 1.5px solid var(--rule); font-weight: 600; white-space: nowrap; }
+  tr.row-loss { background: #fff4f2; }
+  tr.row-thin { background: #fffaf0; }
+  .status-pill {
+    display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 800;
+    padding: 3px 9px; border-radius: 999px; border: 1.5px solid currentColor;
+  }
+  .st-loss { color: var(--red); background: var(--red-bg); }
+  .st-thin { color: var(--amber); background: var(--amber-bg); }
+  .st-ok { color: var(--sage); background: var(--sage-bg); }
+  .mini-bar {
+    width: 84px; height: 10px; border-radius: 5px; background: #e8e1d3;
+    overflow: hidden; border: 1px solid rgba(20,23,26,0.2); display: inline-block; vertical-align: middle;
+  }
+  .mini-fill { height: 100%; }
+
+  /* Privacy blur — solid redacted bars so screenshots can NEVER be un-blurred! */
+  body.privacy-on .redact {
+    position: relative;
+    color: transparent !important;
+    user-select: none;
+  }
+  body.privacy-on span.redact {
+    display: inline-block;
+    min-width: 52px;
+    padding: 0 4px;
+  }
+  body.privacy-on .redact::after {
+    content: "";
+    position: absolute;
+    inset: 2px 0;
+    border-radius: 5px;
+    background: repeating-linear-gradient(-45deg, #c9c3b8, #c9c3b8 5px, #b8b1a5 5px, #b8b1a5 10px);
+    min-width: 44px;
+  }
+  .privacy-banner {
+    display: none; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px;
+    background: var(--sage-bg); border: 2px solid var(--sage); color: var(--sage);
+    font-family: var(--mono); font-size: 12px; font-weight: 700;
+  }
+  body.privacy-on .privacy-banner { display: block; }
+
+  /* What-If simulator */
+  .sim-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; align-items: center; }
+  @media (max-width: 780px) { .sim-grid { grid-template-columns: 1fr; } }
+  .slider-row { margin-bottom: 14px; }
+  .slider-hdr { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 5px; }
+  .slider-hdr span:last-child { font-family: var(--mono); color: var(--red); }
+  input[type="range"] { width: 100%; accent-color: var(--ink); cursor: pointer; }
+  .sim-out {
+    background: var(--ink); color: var(--bg); border-radius: 16px;
+    padding: 18px 20px; box-shadow: 6px 6px 0 var(--sage);
+  }
+  .sim-compare { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .sim-big { font-family: var(--mono); font-size: 38px; font-weight: 800; line-height: 1.05; color: #5ce0a8; }
+  .sim-sub { font-size: 13px; color: #d5cfc3; font-family: var(--mono); }
+
+  /* Break-even calculator */
+  .calc-modes { display: flex; gap: 8px; margin-bottom: 16px; }
+  .calc-grid { display: grid; grid-template-columns: 1fr 1.15fr; gap: 20px; }
+  @media (max-width: 820px) { .calc-grid { grid-template-columns: 1fr; } }
+  .field { margin-bottom: 14px; }
+  .field label { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+  .field input[type="number"] { width: 100%; }
+  .field .rate-inline input[type="number"] { width: 96px; }
+  .calc-result-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 600px) { .calc-result-row { grid-template-columns: 1fr; } }
+  .cr-box { border: 2px solid var(--ink); border-radius: 12px; padding: 12px; background: #faf6ed; }
+  .cr-box.bad { background: var(--red-bg); border-color: var(--red); }
+  .cr-box.good { background: var(--sage-bg); border-color: var(--sage); }
+  .cr-l { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--muted); }
+  .cr-v { font-family: var(--mono); font-size: 26px; font-weight: 800; margin-top: 2px; }
+  .chart-box {
+    border: 2px solid var(--ink); border-radius: 14px; background: #fffdf8; padding: 14px;
+  }
+  .hidden { display: none !important; }
+  .warn-note {
+    margin-top: 10px; font-size: 12px; font-family: var(--mono); font-weight: 700;
+    color: var(--amber); background: var(--amber-bg); padding: 8px 12px; border-radius: 8px;
+    border: 1.5px solid var(--amber);
+  }
+  .error-note {
+    margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--red);
+    background: var(--red-bg); padding: 10px 14px; border-radius: 10px; border: 2px solid var(--red);
+  }
+  footer {
+    margin-top: 32px; padding-top: 16px; border-top: 1.5px solid var(--rule);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+    font-family: var(--mono); font-size: 12px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="brand-k">MARGIN LEDGER · LOCAL TOOL</div>
+      <h1 class="brand-t">Who's eating your AI margin?</h1>
+    </div>
+    <div class="hdr-right">
+      <div id="net-pill" class="net-pill"><span class="dot"></span><span id="net-txt">LOCAL ONLY · 0 bytes sent</span></div>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="audit" type="button">01 · Offline CSV Audit</button>
+    <button class="tab" data-tab="calc" type="button">02 · Break-Even Calculator</button>
+  </nav>
+
+  <!-- ================= TAB 1: OFFLINE CSV AUDIT ================= -->
+  <section id="panel-audit" class="panel active">
+    <div class="card">
+      <div class="card-title">
+        <span>Drop 2 CSV exports — runs 100% in browser memory</span>
+        <span style="font-size:12px;">Turn off Wi-Fi first to verify</span>
+      </div>
+
+      <div class="drop-grid">
+        <label class="drop" id="drop-usage">
+          <input type="file" id="file-usage" accept=".csv,text/csv" />
+          <div class="drop-k">FILE 1 · REQUIRED</div>
+          <div class="drop-h">Model Usage CSV</div>
+          <div class="drop-p">Helicone, LiteLLM, OpenAI, or any CSV with customer ID + cost (or tokens).</div>
+          <div class="drop-meta" id="meta-usage">Drop file or click to browse</div>
+        </label>
+
+        <label class="drop" id="drop-pay">
+          <input type="file" id="file-pay" accept=".csv,text/csv" />
+          <div class="drop-k">FILE 2 · REQUIRED</div>
+          <div class="drop-h">Payments CSV</div>
+          <div class="drop-p">Stripe, LemonSqueezy, Polar, or any CSV with customer ID + amount paid.</div>
+          <div class="drop-meta" id="meta-pay">Drop file or click to browse</div>
+        </label>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button class="btn primary" id="btn-demo" type="button">Load 10-user demo</button>
+          <button class="btn" id="btn-clear" type="button">Clear</button>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn" id="btn-blur" type="button">Blur IDs &amp; $</button>
+          <button class="btn" id="btn-export" type="button" disabled>Download report CSV</button>
+        </div>
+      </div>
+
+      <div id="parse-error" class="error-note hidden"></div>
+
+      <!-- Column mapping (appears once files load) -->
+      <div id="mapper" class="map-grid hidden">
+        <div class="map-box">
+          <div class="card-title" style="margin-bottom:4px;">Usage mapping <span id="usage-preset"></span></div>
+          <div class="map-row">
+            <label for="u-id-col">Customer ID</label>
+            <select id="u-id-col"></select>
+          </div>
+          <div class="map-row">
+            <label for="u-mode">Cost source</label>
+            <select id="u-mode">
+              <option value="cost">Cost column ($)</option>
+              <option value="tokens">Compute from tokens</option>
+            </select>
+          </div>
+          <div id="u-cost-wrap" class="map-row">
+            <label for="u-cost-col">Cost column</label>
+            <select id="u-cost-col"></select>
+          </div>
+          <div id="u-tok-wrap" class="hidden">
+            <div class="map-row"><label for="u-in-col">Input tokens</label><select id="u-in-col"></select></div>
+            <div class="map-row"><label for="u-out-col">Output tokens</label><select id="u-out-col"></select></div>
+            <div class="rate-inline">
+              <label style="font-family:var(--mono);font-size:11px;font-weight:700;">$/1M in</label>
+              <input type="number" id="rate-in" step="0.01" min="0" value="2.50" />
+              <label style="font-family:var(--mono);font-size:11px;font-weight:700;">out</label>
+              <input type="number" id="rate-out" step="0.01" min="0" value="10.00" />
+              <button type="button" class="preset-btn" data-rin="2.50" data-rout="10.00">GPT-4o</button>
+              <button type="button" class="preset-btn" data-rin="2.00" data-rout="8.00">GPT-4.1</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="map-box">
+          <div class="card-title" style="margin-bottom:4px;">Payments mapping <span id="pay-preset"></span></div>
+          <div class="map-row">
+            <label for="p-id-col">Customer ID</label>
+            <select id="p-id-col"></select>
+          </div>
+          <div class="map-row">
+            <label for="p-amt-col">Amount paid</label>
+            <select id="p-amt-col"></select>
+          </div>
+          <label class="check-line">
+            <input type="checkbox" id="p-cents" />
+            <span>Amounts are in cents (e.g. Stripe 2000 = $20.00)</span>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Results area -->
+    <div id="results" class="hidden">
+      <div class="privacy-banner">
+        Privacy Blur ON — Account IDs and dollar figures are redacted with solid bars. Percentages, counts, and status labels remain visible for safe sharing.
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-l">MONEY IN</div>
+          <div class="kpi-v sage-txt redact" id="kpi-rev">$0</div>
+          <div class="kpi-s" id="kpi-users">0 accounts</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-l">TOTAL AI BILL</div>
+          <div class="kpi-v redact" id="kpi-cost">$0</div>
+          <div class="kpi-s" id="kpi-rows">0 usage rows</div>
+        </div>
+        <div class="kpi" id="kpi-left-box">
+          <div class="kpi-l">WHAT'S LEFT</div>
+          <div class="kpi-v redact" id="kpi-net">$0</div>
+          <div class="kpi-s" id="kpi-margin">0% margin</div>
+        </div>
+        <div class="kpi bad" id="kpi-loss-box">
+          <div class="kpi-l red-txt">LOSING ACCOUNTS</div>
+          <div class="kpi-v red-txt" id="kpi-losing">0</div>
+          <div class="kpi-s" id="kpi-loss-sub">cost &gt; paid</div>
+        </div>
+      </div>
+
+      <!-- Whale concentration + without-top-whale relief -->
+      <div class="card">
+        <div class="card-title">
+          <span>Bill concentration</span>
+          <span id="without-whale-pill" class="sage-txt"></span>
+        </div>
+        <div class="conc-meta">
+          <span id="conc-rest-lbl" class="sage-txt">Everyone else: 0%</span>
+          <span id="conc-whale-lbl" class="red-txt">Top user: 0%</span>
+        </div>
+        <div class="conc-track">
+          <div class="conc-rest" id="conc-rest" style="width:50%;"></div>
+          <div class="conc-whale" id="conc-whale" style="width:50%;"></div>
+        </div>
+        <div id="unmatched-note" class="warn-note hidden"></div>
+      </div>
+
+      <!-- Ranked accounts table -->
+      <div class="card">
+        <div class="card-title">
+          <span>Accounts ranked by profit / loss (click headers to sort)</span>
+          <span id="sort-hint">Sorted by worst net</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-sort="id">Account</th>
+                <th class="num" data-sort="paid">Paid</th>
+                <th class="num" data-sort="cost">AI Cost</th>
+                <th class="num" data-sort="net">Net</th>
+                <th class="num" data-sort="marginPct">Margin</th>
+                <th data-sort="share">Bill share</th>
+                <th data-sort="status">Status</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Interactive What-If Fix Simulator -->
+      <div class="card">
+        <div class="card-title">
+          <span>What-If Fix Simulator</span>
+          <button class="btn" id="btn-reset-sim" type="button" style="padding:4px 10px;font-size:12px;">Reset</button>
+        </div>
+        <div class="sim-grid">
+          <div>
+            <div class="slider-row">
+              <div class="slider-hdr"><span>Cap max AI cost per user</span><span id="sim-cap-val">No cap</span></div>
+              <input type="range" id="sim-cap" min="0" max="200" step="1" value="0" />
+            </div>
+            <div class="slider-row">
+              <div class="slider-hdr"><span>Cut AI bill (caching / smaller model)</span><span id="sim-cut-val">0%</span></div>
+              <input type="range" id="sim-cut" min="0" max="70" step="5" value="0" />
+            </div>
+            <div class="slider-row" style="margin-bottom:0;">
+              <div class="slider-hdr"><span>Raise plan price per paying user</span><span id="sim-price-val">+$0</span></div>
+              <input type="range" id="sim-price" min="0" max="100" step="5" value="0" />
+            </div>
+          </div>
+          <div class="sim-out">
+            <div class="sim-sub">SIMULATED MARGIN</div>
+            <div class="sim-compare">
+              <div class="sim-big" id="sim-margin">0%</div>
+              <div class="sim-sub" id="sim-delta"></div>
+            </div>
+            <div class="sim-sub redact" id="sim-net">What's left: $0</div>
+            <div class="sim-sub" id="sim-losing" style="margin-top:4px;">0 losing accounts</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TAB 2: BREAK-EVEN CALCULATOR ================= -->
+  <section id="panel-calc" class="panel">
+    <div class="card">
+      <div class="card-title">
+        <span>Free Whale Break-Even Calculator</span>
+        <button class="btn" id="btn-copy-calc" type="button" style="padding:5px 12px;font-size:12px;">Copy summary</button>
+      </div>
+      <div class="calc-modes">
+        <button type="button" class="btn active-blur" id="cm-simple">Simple 10-user math</button>
+        <button type="button" class="btn" id="cm-token">Flat plan vs. API tokens</button>
+      </div>
+
+      <!-- Simple mode -->
+      <div id="calc-simple" class="calc-grid">
+        <div>
+          <div class="field"><label><span>Flat monthly price ($)</span><span class="mono">$</span></label><input type="number" id="cs-price" min="1" step="1" value="20" /></div>
+          <div class="field"><label><span>Total paying users</span></label><input type="number" id="cs-users" min="2" step="1" value="10" /></div>
+          <div class="field"><label><span>Normal user AI cost ($/mo)</span></label><input type="number" id="cs-norm" min="0" step="0.5" value="4" /></div>
+          <div class="field"><label><span>1 heavy user AI cost ($/mo)</span></label><input type="number" id="cs-heavy" min="0" step="1" value="150" /></div>
+        </div>
+        <div>
+          <div class="calc-result-row">
+            <div class="cr-box good"><div class="cr-l">WITHOUT WHALE</div><div class="cr-v sage-txt" id="cs-out-wo">80%</div></div>
+            <div class="cr-box bad"><div class="cr-l">WITH WHALE</div><div class="cr-v red-txt" id="cs-out-w">7%</div></div>
+            <div class="cr-box"><div class="cr-l">WHALE SHARE</div><div class="cr-v red-txt" id="cs-out-share">81%</div></div>
+          </div>
+          <div class="chart-box" id="cs-story" style="font-size:15px;line-height:1.55;"></div>
+        </div>
+      </div>
+
+      <!-- Token mode -->
+      <div id="calc-token" class="calc-grid hidden">
+        <div>
+          <div class="field"><label><span>Flat monthly plan ($)</span></label><input type="number" id="ct-price" min="1" step="1" value="20" /></div>
+          <div class="field"><label><span>Input tokens per task</span></label><input type="number" id="ct-in" min="1000" step="5000" value="100000" /></div>
+          <div class="field"><label><span>Output tokens per task</span></label><input type="number" id="ct-out" min="100" step="1000" value="10000" /></div>
+          <div class="field">
+            <label><span>Model rates ($/1M in · $/1M out)</span></label>
+            <div class="rate-inline" style="margin-top:0;">
+              <input type="number" id="ct-rin" step="0.1" min="0" value="2.5" />
+              <input type="number" id="ct-rout" step="0.1" min="0" value="10" />
+              <button type="button" class="preset-btn" data-crin="2.5" data-crout="10">GPT-4o</button>
+              <button type="button" class="preset-btn" data-crin="2.0" data-crout="8">GPT-4.1</button>
+            </div>
+          </div>
+          <div class="field"><label><span>Power user tasks / month</span></label><input type="number" id="ct-power" min="1" step="5" value="150" /></div>
+        </div>
+        <div>
+          <div class="calc-result-row">
+            <div class="cr-box"><div class="cr-l">COST / TASK</div><div class="cr-v" id="ct-cpt">$0.35</div></div>
+            <div class="cr-box"><div class="cr-l">BREAK-EVEN</div><div class="cr-v amber-txt" id="ct-be">57 tasks</div></div>
+            <div class="cr-box bad"><div class="cr-l">POWER USER NET</div><div class="cr-v red-txt" id="ct-pnet">-$32.50</div></div>
+          </div>
+          <div class="chart-box">
+            <svg id="ct-svg" viewBox="0 0 460 190" width="100%" height="190" aria-label="Break-even chart"></svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Zero uploads · Zero trackers · Zero external requests</span>
+    <span>Tip: view page source to confirm zero network calls</span>
+  </footer>
+</div>
+
+<script>
+// ================= PURE CORE LOGIC (zero network, zero deps) =================
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function parseCsv(text) {
+  const src = String(text || "").replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [], cell = "", inQuotes = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { cell += '"'; i++; }
+        else { inQuotes = false; }
+      } else {
+        cell += ch;
+      }
+    } else {
+      if (ch === '"') { inQuotes = true; }
+      else if (ch === ",") { row.push(cell.trim()); cell = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && src[i + 1] === "\n") i++;
+        row.push(cell.trim());
+        if (row.some((v) => v !== "")) rows.push(row);
+        row = []; cell = "";
+      } else {
+        cell += ch;
+      }
+    }
+  }
+  row.push(cell.trim());
+  if (row.some((v) => v !== "")) rows.push(row);
+  if (rows.length < 2) return { headers: rows[0] || [], rows: [] };
+  const headers = rows[0].map((h, idx) => h || `col_${idx + 1}`);
+  const data = rows.slice(1).map((r) => {
+    const obj = {};
+    headers.forEach((h, idx) => { obj[h] = r[idx] !== undefined ? r[idx] : ""; });
+    return obj;
+  });
+  return { headers, rows: data };
+}
+
+function toNum(raw) {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  let s = String(raw || "").trim();
+  if (!s) return 0;
+  let neg = false;
+  if (s.startsWith("(") && s.endsWith(")")) { neg = true; s = s.slice(1, -1); }
+  s = s.replace(/^(usd|eur|gbp|inr)|(usd|eur|gbp|inr)$/gi, "").replace(/[$€£₹,\s]/g, "");
+  const n = Number(s);
+  if (!Number.isFinite(n)) return 0;
+  return neg ? -n : n;
+}
+
+function pickHeader(headers, candidates) {
+  const norm = headers.map((h) => ({ orig: h, key: h.toLowerCase().replace(/[^a-z0-9]+/g, "_") }));
+  for (const c of candidates) {
+    const exact = norm.find((x) => x.key === c);
+    if (exact) return exact.orig;
+  }
+  for (const c of candidates) {
+    const sub = norm.find((x) => x.key.includes(c));
+    if (sub) return sub.orig;
+  }
+  return headers[0] || "";
+}
+
+function detectUsage(headers) {
+  const lower = headers.map((h) => h.toLowerCase());
+  const isHelicone = lower.some((h) => h.includes("helicone")) || (lower.includes("user_id") && lower.includes("total_cost"));
+  const isLite = lower.some((h) => h.includes("spend")) && lower.some((h) => h.includes("end_user") || h.includes("user_id"));
+  const idCol = pickHeader(headers, ["customer_id", "cust_id", "user_id", "end_user", "account_id", "customer_email", "email", "customer", "user", "org_id", "team_id"]);
+  const costCandidates = ["model_cost", "total_cost", "cost_usd", "spend", "cost", "usd", "amount_usd", "billed_cost", "price"];
+  const hasCost = headers.some((h) => costCandidates.some((c) => h.toLowerCase().includes(c)));
+  const costCol = pickHeader(headers, costCandidates);
+  const inCol = pickHeader(headers, ["prompt_tokens", "input_tokens", "tokens_in", "input"]);
+  const outCol = pickHeader(headers, ["completion_tokens", "output_tokens", "tokens_out", "output"]);
+  const hasTokens = headers.some((h) => /prompt_tokens|input_tokens/.test(h.toLowerCase())) && headers.some((h) => /completion_tokens|output_tokens/.test(h.toLowerCase()));
+  return {
+    preset: isHelicone ? "Helicone preset" : isLite ? "LiteLLM preset" : "Auto-detected",
+    idCol, costCol, inCol, outCol,
+    mode: hasCost ? "cost" : (hasTokens ? "tokens" : "cost"),
+  };
+}
+
+function detectPayments(headers) {
+  const lower = headers.map((h) => h.toLowerCase());
+  const isStripe = lower.some((h) => h.includes("amount_paid") || h.includes("customer_email") || h.includes("stripe"));
+  const idCol = pickHeader(headers, ["customer_id", "cust_id", "customer_email", "email", "user_id", "account_id", "customer", "user", "org_id"]);
+  const amtCol = pickHeader(headers, ["amount_paid", "amount_received", "net_amount", "revenue", "paid", "mrr", "amount", "total", "subtotal", "price"]);
+  const inCents = /cents/i.test(amtCol);
+  return { preset: isStripe ? "Stripe preset" : "Auto-detected", idCol, amtCol, inCents };
+}
+
+const normKey = (h) => h.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+const findCol = (row, names) => Object.keys(row || {}).find((h) => names.includes(normKey(h)));
+const isUnreadable = (raw) => String(raw || "").trim() !== "" && toNum(raw) === 0 && !/^[^1-9a-z]*(usd|eur|gbp|inr)?[^1-9a-z]*$/i.test(String(raw).trim());
+
+// Pick the ID columns that actually join: the pair sharing the most values.
+function bestIdPair(usage, pay, uDefault, pDefault) {
+  const idLike = (hs) => hs.filter((h) => /(^|_)(id|email|user|customer|account|org|team)(_|$)/.test(normKey(h)));
+  const values = (rows, col) => new Set(rows.map((r) => String(r[col] || "").trim().toLowerCase()).filter(Boolean));
+  const overlap = (u, p) => { const pv = values(pay.rows, p); return [...values(usage.rows, u)].filter((v) => pv.has(v)).length; };
+  let best = { uIdCol: uDefault, pIdCol: pDefault, matched: overlap(uDefault, pDefault) };
+  for (const u of idLike(usage.headers)) {
+    for (const p of idLike(pay.headers)) {
+      const n = overlap(u, p);
+      if (n > best.matched) best = { uIdCol: u, pIdCol: p, matched: n };
+    }
+  }
+  return best;
+}
+
+function computeAudit(usageRows, payRows, cfg) {
+  const map = new Map();
+  let usageCount = 0, missingUsageId = 0, missingPayId = 0, unpaidRows = 0, unreadable = 0;
+  const statusCol = findCol(payRows[0], ["status"]);
+  const refundCol = findCol(payRows[0], ["amount_refunded", "refunded_amount"]);
+  const currencyCol = findCol(payRows[0], ["currency"]);
+  const currencies = new Set();
+  const ensure = (rawId) => {
+    const clean = String(rawId || "").trim();
+    if (!clean) return null;
+    const key = clean.toLowerCase();
+    if (!map.has(key)) map.set(key, { id: clean, paid: 0, cost: 0, usageRows: 0, hasPay: false, hasUsage: false });
+    return map.get(key);
+  };
+
+  for (const r of usageRows) {
+    const rec = ensure(r[cfg.uIdCol]);
+    if (!rec) { missingUsageId++; continue; }
+    rec.hasUsage = true;
+    rec.usageRows += 1;
+    usageCount += 1;
+    const used = cfg.uMode === "tokens" ? [cfg.uInCol, cfg.uOutCol] : [cfg.uCostCol];
+    if (used.some((c) => isUnreadable(r[c]))) unreadable++;
+    if (cfg.uMode === "tokens") {
+      const tin = toNum(r[cfg.uInCol]);
+      const tout = toNum(r[cfg.uOutCol]);
+      rec.cost += (tin / 1e6) * cfg.rateIn + (tout / 1e6) * cfg.rateOut;
+    } else {
+      rec.cost += toNum(r[cfg.uCostCol]);
+    }
+  }
+
+  for (const r of payRows) {
+    const status = statusCol ? String(r[statusCol]).trim() : "";
+    if (/fail|cancel|declin|void|incomplete|requires|uncaptured|unpaid|uncollectible|^(open|draft|pending)$/i.test(status) || (!refundCol && /^refunded$/i.test(status))) {
+      unpaidRows++;
+      continue;
+    }
+    const rec = ensure(r[cfg.pIdCol]);
+    if (!rec) { missingPayId++; continue; }
+    rec.hasPay = true;
+    const raw = toNum(r[cfg.pAmtCol]);
+    const net = raw - (refundCol ? toNum(r[refundCol]) : 0);
+    rec.paid += cfg.pCents ? net / 100 : net;
+    if (isUnreadable(r[cfg.pAmtCol])) unreadable++;
+    if (currencyCol && r[currencyCol]) currencies.add(String(r[currencyCol]).trim().toUpperCase());
+  }
+
+  let totalRev = 0, totalCost = 0, losing = 0, usageOnly = 0, payOnly = 0, matched = 0;
+  const accounts = [];
+  for (const rec of map.values()) {
+    const net = rec.paid - rec.cost;
+    const marginPct = rec.paid > 0 ? (net / rec.paid) * 100 : (rec.cost > 0 ? -Infinity : null);
+    let status = "HEALTHY";
+    if (net < -0.0001) status = "LOSING";
+    else if (rec.paid > 0 && marginPct !== null && marginPct < 30) status = "THIN";
+    if (status === "LOSING") losing++;
+    if (rec.hasUsage && rec.hasPay) matched++;
+    if (rec.hasUsage && !rec.hasPay) usageOnly++;
+    if (rec.hasPay && !rec.hasUsage) payOnly++;
+    totalRev += rec.paid;
+    totalCost += rec.cost;
+    accounts.push({ ...rec, net, marginPct, status, share: 0 });
+  }
+  accounts.forEach((a) => { a.share = totalCost > 0 ? (a.cost / totalCost) * 100 : 0; });
+
+  const totalNet = totalRev - totalCost;
+  const totalMargin = totalRev > 0 ? (totalNet / totalRev) * 100 : 0;
+  const byCost = [...accounts].sort((a, b) => b.cost - a.cost);
+  const topWhale = byCost[0] || null;
+  let withoutWhale = null;
+  if (topWhale && accounts.length > 1) {
+    const wRev = totalRev - topWhale.paid;
+    const wCost = totalCost - topWhale.cost;
+    const wNet = wRev - wCost;
+    withoutWhale = { id: topWhale.id, rev: wRev, cost: wCost, net: wNet, margin: wRev > 0 ? (wNet / wRev) * 100 : 0 };
+  }
+
+  return { accounts, totalRev, totalCost, totalNet, totalMargin, losing, usageCount, topWhale, withoutWhale, usageOnly, payOnly, missingUsageId, missingPayId, matched, unpaidRows, unreadable, currencies: [...currencies] };
+}
+
+function fmt$(n) {
+  const sign = n < -0.005 ? "−" : "";
+  const abs = Math.abs(n);
+  return sign + "$" + (abs >= 100 ? abs.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : abs.toFixed(2).replace(/\.00$/, ""));
+}
+
+// ================= SAMPLE DATA (Matches Reel 1 exact math!) =================
+const DEMO_USAGE_CSV = [
+  "customer_id,model,prompt_tokens,completion_tokens,total_cost",
+  "u01,gpt-4o,800000,200000,4.00",
+  "u02,gpt-4o,800000,200000,4.00",
+  "u03,gpt-4o,800000,200000,4.00",
+  "u04,gpt-4o,800000,200000,4.00",
+  "u05,gpt-4o,800000,200000,4.00",
+  "u06,gpt-4o,800000,200000,4.00",
+  "u07,gpt-4o,800000,200000,4.00",
+  "u08,gpt-4o,800000,200000,4.00",
+  "u09,gpt-4o,800000,200000,4.00",
+  "u10,gpt-4o,18000000,4500000,90.00",
+  "u10,gpt-4o,12000000,3000000,60.00"
+].join("\n");
+
+const DEMO_PAY_CSV = [
+  "customer_id,amount_paid",
+  "u01,20.00","u02,20.00","u03,20.00","u04,20.00","u05,20.00",
+  "u06,20.00","u07,20.00","u08,20.00","u09,20.00","u10,20.00"
+].join("\n");
+
+// ================= UI WIRING =================
+const state = {
+  usage: null, pay: null, audit: null,
+  sortKey: "net", sortDir: 1,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function updateOnline() {
+  const pill = $("net-pill"), txt = $("net-txt");
+  if (!navigator.onLine) {
+    pill.classList.add("offline");
+    txt.textContent = "OFFLINE · 0 bytes sent";
+  } else {
+    pill.classList.remove("offline");
+    txt.textContent = "LOCAL ONLY · 0 bytes sent";
+  }
+}
+window.addEventListener("online", updateOnline);
+window.addEventListener("offline", updateOnline);
+updateOnline();
+
+// Tabs
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach((p) => p.classList.remove("active"));
+    btn.classList.add("active");
+    $("panel-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+function populateSelect(sel, headers, selected) {
+  sel.innerHTML = "";
+  headers.forEach((h) => {
+    const opt = document.createElement("option");
+    opt.value = h; opt.textContent = h;
+    if (h === selected) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function showError(msg) {
+  const el = $("parse-error");
+  if (!msg) { el.classList.add("hidden"); el.textContent = ""; return; }
+  el.textContent = msg; el.classList.remove("hidden");
+}
+
+function loadCsvText(kind, text, label) {
+  showError("");
+  const parsed = parseCsv(text);
+  if (!parsed.headers.length || !parsed.rows.length) {
+    showError(`${label}: CSV needs a header row and at least 1 data row.`);
+    return;
+  }
+  if (kind === "usage") {
+    state.usage = parsed;
+    const d = detectUsage(parsed.headers);
+    $("drop-usage").classList.add("loaded");
+    $("meta-usage").textContent = `${label} · ${parsed.rows.length} rows`;
+    $("usage-preset").textContent = d.preset;
+    populateSelect($("u-id-col"), parsed.headers, d.idCol);
+    populateSelect($("u-cost-col"), parsed.headers, d.costCol);
+    populateSelect($("u-in-col"), parsed.headers, d.inCol);
+    populateSelect($("u-out-col"), parsed.headers, d.outCol);
+    $("u-mode").value = d.mode;
+    syncUsageMode();
+  } else {
+    state.pay = parsed;
+    const d = detectPayments(parsed.headers);
+    $("drop-pay").classList.add("loaded");
+    $("meta-pay").textContent = `${label} · ${parsed.rows.length} rows`;
+    $("pay-preset").textContent = d.preset;
+    populateSelect($("p-id-col"), parsed.headers, d.idCol);
+    populateSelect($("p-amt-col"), parsed.headers, d.amtCol);
+    $("p-cents").checked = d.inCents;
+  }
+  if (state.usage && state.pay) {
+    const ids = bestIdPair(state.usage, state.pay, $("u-id-col").value, $("p-id-col").value);
+    $("u-id-col").value = ids.uIdCol;
+    $("p-id-col").value = ids.pIdCol;
+    $("mapper").classList.remove("hidden");
+    recompute();
+  }
+}
+
+function syncUsageMode() {
+  const tok = $("u-mode").value === "tokens";
+  $("u-cost-wrap").classList.toggle("hidden", tok);
+  $("u-tok-wrap").classList.toggle("hidden", !tok);
+}
+
+function bindDrop(dropId, inputId, kind) {
+  const drop = $(dropId), inp = $(inputId);
+  inp.addEventListener("change", () => {
+    const f = inp.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => loadCsvText(kind, reader.result, f.name);
+    reader.readAsText(f);
+  });
+  ["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("drag"); }));
+  drop.addEventListener("drop", (e) => {
+    const f = e.dataTransfer.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => loadCsvText(kind, reader.result, f.name);
+    reader.readAsText(f);
+  });
+}
+bindDrop("drop-usage", "file-usage", "usage");
+bindDrop("drop-pay", "file-pay", "pay");
+
+["u-id-col","u-mode","u-cost-col","u-in-col","u-out-col","rate-in","rate-out","p-id-col","p-amt-col","p-cents"].forEach((id) => {
+  $(id).addEventListener("change", () => { syncUsageMode(); recompute(); });
+  $(id).addEventListener("input", () => { if (id.startsWith("rate-")) recompute(); });
+});
+
+document.querySelectorAll("[data-rin]").forEach((b) => b.addEventListener("click", () => {
+  $("rate-in").value = b.dataset.rin;
+  $("rate-out").value = b.dataset.rout;
+  recompute();
+}));
+
+$("btn-demo").addEventListener("click", () => {
+  loadCsvText("usage", DEMO_USAGE_CSV, "demo-usage.csv");
+  loadCsvText("pay", DEMO_PAY_CSV, "demo-payments.csv");
+});
+
+$("btn-clear").addEventListener("click", () => {
+  state.usage = state.pay = state.audit = null;
+  $("file-usage").value = ""; $("file-pay").value = "";
+  $("drop-usage").classList.remove("loaded"); $("drop-pay").classList.remove("loaded");
+  $("meta-usage").textContent = "Drop file or click to browse";
+  $("meta-pay").textContent = "Drop file or click to browse";
+  $("mapper").classList.add("hidden");
+  $("results").classList.add("hidden");
+  $("btn-export").disabled = true;
+  showError("");
+});
+
+$("btn-blur").addEventListener("click", () => {
+  const on = document.body.classList.toggle("privacy-on");
+  $("btn-blur").classList.toggle("active-blur", on);
+  $("btn-blur").textContent = on ? "Safe to share — unblur" : "Blur IDs & $";
+});
+
+function recompute() {
+  if (!state.usage || !state.pay) return;
+  const cfg = {
+    uIdCol: $("u-id-col").value,
+    uMode: $("u-mode").value,
+    uCostCol: $("u-cost-col").value,
+    uInCol: $("u-in-col").value,
+    uOutCol: $("u-out-col").value,
+    rateIn: toNum($("rate-in").value),
+    rateOut: toNum($("rate-out").value),
+    pIdCol: $("p-id-col").value,
+    pAmtCol: $("p-amt-col").value,
+    pCents: $("p-cents").checked,
+  };
+  const a = computeAudit(state.usage.rows, state.pay.rows, cfg);
+  if (!a.matched) {
+    state.audit = null;
+    $("results").classList.add("hidden");
+    $("btn-export").disabled = true;
+    showError("No customer IDs match between the two files. Pick the columns that hold the same ID (or email) under Customer ID below.");
+    return;
+  }
+  showError("");
+  state.audit = a;
+  $("results").classList.remove("hidden");
+  $("btn-export").disabled = false;
+
+  $("kpi-rev").textContent = fmt$(a.totalRev);
+  $("kpi-users").textContent = `${a.accounts.length} accounts`;
+  $("kpi-cost").textContent = fmt$(a.totalCost);
+  $("kpi-rows").textContent = `${a.usageCount} usage rows`;
+  $("kpi-net").textContent = fmt$(a.totalNet);
+  $("kpi-margin").textContent = a.totalRev > 0 ? `${a.totalMargin.toFixed(1)}% margin` : "no revenue";
+  $("kpi-left-box").className = "kpi " + (a.totalNet < 0 ? "bad" : (a.totalMargin >= 50 ? "good" : ""));
+  $("kpi-net").className = "kpi-v redact " + (a.totalNet < 0 ? "red-txt" : "sage-txt");
+  $("kpi-losing").textContent = String(a.losing);
+  $("kpi-loss-box").className = "kpi " + (a.losing > 0 ? "bad" : "good");
+  $("kpi-losing").className = "kpi-v " + (a.losing > 0 ? "red-txt" : "sage-txt");
+
+  if (a.topWhale && a.totalCost > 0) {
+    const wPct = Math.round(a.topWhale.share);
+    const rPct = 100 - wPct;
+    $("conc-whale").style.width = `${wPct}%`;
+    $("conc-rest").style.width = `${rPct}%`;
+    $("conc-whale-lbl").innerHTML = `Top user (<span class="redact">${esc(a.topWhale.id)}</span>): ${wPct}% of AI bill`;
+    $("conc-rest-lbl").textContent = `Other ${Math.max(0, a.accounts.length - 1)} users: ${rPct}%`;
+  }
+  if (a.withoutWhale) {
+    const diff = a.withoutWhale.margin - a.totalMargin;
+    $("without-whale-pill").innerHTML = `Without top user: <span class="redact">${fmt$(a.withoutWhale.net)}</span> (${a.withoutWhale.margin.toFixed(0)}%${diff > 0.5 ? ` · +${diff.toFixed(0)} pts` : ""})`;
+  } else {
+    $("without-whale-pill").textContent = "";
+  }
+
+  const notes = [];
+  if (a.usageOnly) notes.push(`${a.usageOnly} account(s) have AI usage with $0 matched payment (free tier or ID mismatch).`);
+  if (a.payOnly) notes.push(`${a.payOnly} paying account(s) have $0 matched usage.`);
+  if (a.missingUsageId || a.missingPayId) notes.push(`Skipped ${a.missingUsageId + a.missingPayId} row(s) with blank ID.`);
+  if (a.unpaidRows) notes.push(`Left out ${a.unpaidRows} failed, unpaid or refunded payment row(s).`);
+  if (a.unreadable) notes.push(`${a.unreadable} row(s) have a value that is not a number, counted as $0. Check the column mapping.`);
+  if (a.currencies.some((c) => c !== "USD")) notes.push(`Payments are in ${a.currencies.join(", ")} but AI cost is assumed to be USD. No conversion is done.`);
+  const un = $("unmatched-note");
+  if (notes.length) { un.textContent = notes.join(" "); un.classList.remove("hidden"); }
+  else { un.classList.add("hidden"); }
+
+  // Scale cap slider max reasonably to top whale
+  const maxCap = Math.max(50, Math.ceil((a.topWhale ? a.topWhale.cost : 150) / 10) * 10);
+  $("sim-cap").max = String(maxCap);
+  if (Number($("sim-cap").value) > maxCap) $("sim-cap").value = "0";
+
+  renderTable();
+  updateSim();
+}
+
+function renderTable() {
+  if (!state.audit) return;
+  const rows = [...state.audit.accounts];
+  const k = state.sortKey, dir = state.sortDir;
+  rows.sort((a, b) => {
+    let va = a[k], vb = b[k];
+    if (k === "marginPct") {
+      va = va === null ? 9999 : (va === -Infinity ? -999999 : va);
+      vb = vb === null ? 9999 : (vb === -Infinity ? -999999 : vb);
+    }
+    if (typeof va === "string") return va.localeCompare(vb) * dir;
+    return ((va || 0) - (vb || 0)) * dir;
+  });
+  const tb = $("tbody");
+  tb.innerHTML = "";
+  rows.forEach((r) => {
+    const tr = document.createElement("tr");
+    if (r.status === "LOSING") tr.className = "row-loss";
+    else if (r.status === "THIN") tr.className = "row-thin";
+    const mStr = r.marginPct === null ? "—" : (r.marginPct === -Infinity ? "LOSS" : `${r.marginPct.toFixed(0)}%`);
+    const stCls = r.status === "LOSING" ? "st-loss" : (r.status === "THIN" ? "st-thin" : "st-ok");
+    const fillCol = r.status === "LOSING" ? "#d93829" : (r.status === "THIN" ? "#e89b1e" : "#1b7a57");
+    tr.innerHTML = `
+      <td><span class="redact">${esc(r.id)}</span></td>
+      <td class="num"><span class="redact">${fmt$(r.paid)}</span></td>
+      <td class="num"><span class="redact">${fmt$(r.cost)}</span></td>
+      <td class="num ${r.net < 0 ? "red-txt" : "sage-txt"}"><span class="redact">${r.net > 0 ? "+" : ""}${fmt$(r.net)}</span></td>
+      <td class="num ${r.status === "LOSING" ? "red-txt" : (r.status === "THIN" ? "amber-txt" : "sage-txt")}">${mStr}</td>
+      <td><span class="mini-bar"><span class="mini-fill" style="display:block;width:${Math.min(100, r.share).toFixed(1)}%;background:${fillCol};"></span></span> <span class="mono" style="font-size:12px;">${r.share.toFixed(0)}%</span></td>
+      <td><span class="status-pill ${stCls}">${r.status}</span></td>
+    `;
+    tb.appendChild(tr);
+  });
+}
+
+document.querySelectorAll("th[data-sort]").forEach((th) => {
+  th.addEventListener("click", () => {
+    const key = th.dataset.sort;
+    if (state.sortKey === key) state.sortDir *= -1;
+    else { state.sortKey = key; state.sortDir = (key === "cost" || key === "share") ? -1 : 1; }
+    $("sort-hint").textContent = `Sorted by ${th.textContent} (${state.sortDir > 0 ? "↑" : "↓"})`;
+    renderTable();
+  });
+});
+
+function updateSim() {
+  if (!state.audit) return;
+  const cap = Number($("sim-cap").value);
+  const cut = Number($("sim-cut").value) / 100;
+  const addP = Number($("sim-price").value);
+  $("sim-cap-val").textContent = cap > 0 ? `${fmt$(cap)} / user` : "No cap";
+  $("sim-cut-val").textContent = `${Math.round(cut * 100)}%`;
+  $("sim-price-val").textContent = `+${fmt$(addP)}`;
+
+  let rev = 0, cost = 0, losing = 0;
+  for (const a of state.audit.accounts) {
+    const p = a.paid > 0 ? a.paid + addP : a.paid;
+    let c = a.cost * (1 - cut);
+    if (cap > 0) c = Math.min(c, cap);
+    rev += p; cost += c;
+    if (c > p + 0.0001) losing++;
+  }
+  const net = rev - cost;
+  const margin = rev > 0 ? (net / rev) * 100 : 0;
+  const delta = margin - state.audit.totalMargin;
+  $("sim-margin").textContent = `${margin.toFixed(1)}%`;
+  $("sim-delta").textContent = delta >= 0.1 ? `+${delta.toFixed(1)} pts` : (delta <= -0.1 ? `${delta.toFixed(1)} pts` : "No change");
+  $("sim-net").textContent = `What's left: ${fmt$(net)} (was ${fmt$(state.audit.totalNet)})`;
+  $("sim-losing").textContent = `${losing} losing account(s) (was ${state.audit.losing})`;
+}
+["sim-cap", "sim-cut", "sim-price"].forEach((id) => $(id).addEventListener("input", updateSim));
+$("btn-reset-sim").addEventListener("click", () => {
+  $("sim-cap").value = "0"; $("sim-cut").value = "0"; $("sim-price").value = "0"; updateSim();
+});
+
+$("btn-export").addEventListener("click", () => {
+  if (!state.audit) return;
+  const privacy = document.body.classList.contains("privacy-on");
+  const lines = ["account,paid,ai_cost,net,margin_pct,bill_share_pct,status"];
+  state.audit.accounts.forEach((a, i) => {
+    const id = privacy ? `acct_${String(i + 1).padStart(2, "0")}` : `"${String(a.id).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+    const m = (a.marginPct === null || a.marginPct === -Infinity) ? "" : a.marginPct.toFixed(1);
+    lines.push([id, a.paid.toFixed(2), a.cost.toFixed(2), a.net.toFixed(2), m, a.share.toFixed(1), a.status].join(","));
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = "margin-audit-report.csv";
+  document.body.appendChild(link); link.click(); link.remove();
+  URL.revokeObjectURL(url);
+});
+
+// ================= TAB 2: BREAK-EVEN CALCULATOR =================
+let calcMode = "simple";
+$("cm-simple").addEventListener("click", () => {
+  calcMode = "simple";
+  $("cm-simple").classList.add("active-blur"); $("cm-token").classList.remove("active-blur");
+  $("calc-simple").classList.remove("hidden"); $("calc-token").classList.add("hidden");
+});
+$("cm-token").addEventListener("click", () => {
+  calcMode = "token";
+  $("cm-token").classList.add("active-blur"); $("cm-simple").classList.remove("active-blur");
+  $("calc-token").classList.remove("hidden"); $("calc-simple").classList.add("hidden");
+  updateTokenCalc();
+});
+
+function updateSimpleCalc() {
+  const price = Math.max(1, toNum($("cs-price").value));
+  const users = Math.max(2, Math.round(toNum($("cs-users").value)));
+  const norm = Math.max(0, toNum($("cs-norm").value));
+  const heavy = Math.max(0, toNum($("cs-heavy").value));
+  const nNorm = users - 1;
+  const revWo = nNorm * price, costWo = nNorm * norm, netWo = revWo - costWo;
+  const mWo = revWo > 0 ? (netWo / revWo) * 100 : 0;
+  const revW = users * price, costW = costWo + heavy, netW = revW - costW;
+  const mW = revW > 0 ? (netW / revW) * 100 : 0;
+  const share = costW > 0 ? (heavy / costW) * 100 : 0;
+  $("cs-out-wo").textContent = `${mWo.toFixed(0)}%`;
+  $("cs-out-w").textContent = `${mW.toFixed(0)}%`;
+  $("cs-out-share").textContent = `${share.toFixed(0)}%`;
+  const whaleNet = price - heavy;
+  $("cs-story").innerHTML = `
+    <strong>Plain math:</strong><br/>
+    • <strong>${nNorm}</strong> normal users keep <strong>${fmt$(price - norm)}</strong> each = <strong class="sage-txt">${fmt$(netWo)}</strong><br/>
+    • <strong>1</strong> heavy user pays <strong>${fmt$(price)}</strong>, burns <strong>${fmt$(heavy)}</strong> = <strong class="${whaleNet < 0 ? "red-txt" : "sage-txt"}">${fmt$(whaleNet)}</strong><br/>
+    • What's left out of ${fmt$(revW)}: <strong class="${netW < 0 ? "red-txt" : "sage-txt"}">${fmt$(netW)} (${mW.toFixed(1)}%)</strong>
+  `;
+}
+
+function updateTokenCalc() {
+  const price = Math.max(1, toNum($("ct-price").value));
+  const tin = Math.max(0, toNum($("ct-in").value));
+  const tout = Math.max(0, toNum($("ct-out").value));
+  const rin = Math.max(0, toNum($("ct-rin").value));
+  const rout = Math.max(0, toNum($("ct-rout").value));
+  const power = Math.max(1, toNum($("ct-power").value));
+  const cpt = (tin / 1e6) * rin + (tout / 1e6) * rout;
+  const be = cpt > 0 ? Math.floor(price / cpt) : Infinity;
+  const pCost = power * cpt;
+  const pNet = price - pCost;
+  $("ct-cpt").textContent = `$${cpt.toFixed(2)}`;
+  $("ct-be").textContent = Number.isFinite(be) ? `${be} tasks` : "∞";
+  $("ct-pnet").textContent = fmt$(pNet);
+  $("ct-pnet").className = "cr-v " + (pNet < 0 ? "red-txt" : "sage-txt");
+
+  // SVG break-even graph
+  const maxX = Math.max(power * 1.15, (Number.isFinite(be) ? be * 1.6 : 100), 20);
+  const maxY = Math.max(price * 2.2, pCost * 1.15, 30);
+  const px = (x) => 42 + (x / maxX) * 400;
+  const py = (y) => 158 - (y / maxY) * 134;
+  const priceY = py(price);
+  const endCostY = py(maxX * cpt);
+  const beX = Number.isFinite(be) && be <= maxX ? px(be) : null;
+  $("ct-svg").innerHTML = `
+    <line x1="42" y1="158" x2="444" y2="158" stroke="#14171a" stroke-width="2"/>
+    <line x1="42" y1="22" x2="42" y2="158" stroke="#14171a" stroke-width="2"/>
+    <line x1="42" y1="${priceY.toFixed(1)}" x2="442" y2="${priceY.toFixed(1)}" stroke="#1b7a57" stroke-width="2.5" stroke-dasharray="6 5"/>
+    <line x1="42" y1="158" x2="442" y2="${Math.max(12, endCostY).toFixed(1)}" stroke="#d93829" stroke-width="3"/>
+    ${beX ? `<line x1="${beX.toFixed(1)}" y1="${priceY.toFixed(1)}" x2="${beX.toFixed(1)}" y2="158" stroke="#b86f00" stroke-width="2" stroke-dasharray="4 4"/>
+    <circle cx="${beX.toFixed(1)}" cy="${priceY.toFixed(1)}" r="6" fill="#e89b1e" stroke="#14171a" stroke-width="2"/>
+    <text x="${Math.min(350, beX + 8).toFixed(1)}" y="${Math.min(150, priceY + 22).toFixed(1)}" fill="#b86f00" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Break-even: ${be}</text>` : ""}
+    <text x="48" y="${Math.max(18, priceY - 6).toFixed(1)}" fill="#1b7a57" font-family="ui-monospace, monospace" font-size="11" font-weight="700">${fmt$(price)} plan</text>
+    <text x="48" y="178" fill="#525960" font-family="ui-monospace, monospace" font-size="11">0</text>
+    <text x="395" y="178" fill="#525960" font-family="ui-monospace, monospace" font-size="11">${Math.round(maxX)} tasks</text>
+    <text x="8" y="${priceY + 4}" fill="#1b7a57" font-family="ui-monospace, monospace" font-size="10">${fmt$(price)}</text>
+  `;
+}
+
+["cs-price","cs-users","cs-norm","cs-heavy"].forEach((id) => $(id).addEventListener("input", updateSimpleCalc));
+["ct-price","ct-in","ct-out","ct-rin","ct-rout","ct-power"].forEach((id) => $(id).addEventListener("input", updateTokenCalc));
+document.querySelectorAll("[data-crin]").forEach((b) => b.addEventListener("click", () => {
+  $("ct-rin").value = b.dataset.crin; $("ct-rout").value = b.dataset.crout; updateTokenCalc();
+}));
+
+$("btn-copy-calc").addEventListener("click", async () => {
+  const txt = calcMode === "simple"
+    ? `${$("cs-users").value} users at $${$("cs-price").value}/mo: without 1 heavy user (${$("cs-heavy").value}/mo AI) margin is ${$("cs-out-wo").textContent}; with them it drops to ${$("cs-out-w").textContent} (heavy user = ${$("cs-out-share").textContent} of spend).`
+    : `At $${$("ct-price").value}/mo and ${$("ct-cpt").textContent}/task (${$("ct-in").value} in / ${$("ct-out").value} out), break-even is ${$("ct-be").textContent}. A power user at ${$("ct-power").value} tasks/mo nets ${$("ct-pnet").textContent}.`;
+  try { await navigator.clipboard.writeText(txt); $("btn-copy-calc").textContent = "Copied!"; }
+  catch { $("btn-copy-calc").textContent = "Select manually"; }
+  setTimeout(() => { $("btn-copy-calc").textContent = "Copy summary"; }, 1800);
+});
+
+updateSimpleCalc();
+updateTokenCalc();
+</script>
+</body>
+</html>
