@@ -2,7 +2,7 @@
 
 Find the customers who cost you more in AI model calls than they pay.
 
-**Use it:** https://gthamsrim1.github.io/margin-ledger/
+**Use it:** https://loud-er.github.io/margin-ledger/
 
 One HTML file. No install, no account, no backend. Your CSVs are read in your browser and are not uploaded: a Content-Security-Policy in the page blocks its network requests. To check, load the page, turn off Wi-Fi, then drop your files.
 
